@@ -1,34 +1,42 @@
 package com.sap.codelab.repository
 
-import androidx.room.Room
-import android.content.Context
-import androidx.annotation.WorkerThread
 import com.sap.codelab.model.Memo
-
-private const val DATABASE_NAME: String = "codelab"
+import kotlin.math.cos
+import kotlinx.coroutines.flow.Flow
 
 /**
  * The repository is used to retrieve data from a data source.
  */
-internal object Repository : IMemoRepository {
+internal class Repository(private val dao: MemoDao) : IMemoRepository {
 
-    private lateinit var database: Database
-
-    fun initialize(applicationContext: Context) {
-        database = Room.databaseBuilder(applicationContext, Database::class.java, DATABASE_NAME).build()
+    override suspend fun saveMemo(memo: Memo) {
+        dao.insert(memo)
     }
 
-    @WorkerThread
-    override fun saveMemo(memo: Memo) {
-        database.getMemoDao().insert(memo)
+    override suspend fun updateMemo(memo: Memo) {
+        dao.update(memo)
     }
 
-    @WorkerThread
-    override fun getOpen(): List<Memo> = database.getMemoDao().getOpen()
+    override fun observeAll(): Flow<List<Memo>> = dao.observeAll()
 
-    @WorkerThread
-    override fun getAll(): List<Memo> = database.getMemoDao().getAll()
+    override fun observeOpen(): Flow<List<Memo>> = dao.observeOpen()
 
-    @WorkerThread
-    override fun getMemoById(id: Long): Memo = database.getMemoDao().getMemoById(id)
+    override suspend fun getMemoById(id: Long): Memo? = dao.getMemoById(id)
+
+    override suspend fun getMemosInRadius(lat: Double, lng: Double, radiusMeters: Double): List<Memo> {
+        val latDeg = Math.toDegrees(radiusMeters / EARTH_RADIUS_METERS)
+        val cosLat = cos(Math.toRadians(lat))
+        return dao.getMemosInRadius(
+            lat, lng,
+            cosLat * cosLat, latDeg * latDeg
+        )
+    }
+
+    override suspend fun markMemosNotified(id: Long) {
+        dao.markNotified(id, System.currentTimeMillis())
+    }
+
+    companion object {
+        private const val EARTH_RADIUS_METERS = 6_371_000.0
+    }
 }

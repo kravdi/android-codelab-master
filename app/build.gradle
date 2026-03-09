@@ -13,6 +13,7 @@ android {
     defaultConfig {
         applicationId "com.sap.codelab"
         minSdkVersion 27
+        targetSdkVersion 36
         versionCode 1
         versionName "1.0"
         testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
@@ -44,6 +45,8 @@ ext {
     kotlinCoroutinesVersion = '1.10.2'
     roomVersion = '2.7.2'
     lifecycleVersion = '2.9.3'
+    osmdroidVersion = '6.1.20'
+    koinVersion = '4.0.3'
 }
 
 dependencies {
@@ -56,7 +59,7 @@ dependencies {
     //Lifecycle, LiveData and ViewModel dependencies
     implementation "androidx.lifecycle:lifecycle-runtime-ktx:$lifecycleVersion"
     implementation "androidx.lifecycle:lifecycle-viewmodel-ktx:$lifecycleVersion"
-    implementation "androidx.lifecycle:lifecycle-livedata-ktx:$lifecycleVersion"
+    implementation "androidx.lifecycle:lifecycle-service:$lifecycleVersion"
 
     //Room persistence
     implementation "androidx.room:room-runtime:$roomVersion"
@@ -67,7 +70,13 @@ dependencies {
     implementation "org.jetbrains.kotlinx:kotlinx-coroutines-core:$kotlinCoroutinesVersion"
     implementation "org.jetbrains.kotlinx:kotlinx-coroutines-android:$kotlinCoroutinesVersion"
 
+    implementation "org.osmdroid:osmdroid-android:$osmdroidVersion"
+
+    implementation "io.insert-koin:koin-android:$koinVersion"
+
     testImplementation 'junit:junit:4.13.2'
+    testImplementation "org.jetbrains.kotlinx:kotlinx-coroutines-test:$kotlinCoroutinesVersion"
+    testImplementation "io.mockk:mockk:1.13.16"
     androidTestImplementation 'androidx.test.ext:junit:1.3.0'
     androidTestImplementation 'androidx.test.espresso:espresso-core:3.7.0'
 }

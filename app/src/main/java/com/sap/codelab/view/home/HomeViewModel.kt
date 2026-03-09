@@ -3,48 +3,48 @@ package com.sap.codelab.view.home
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.sap.codelab.model.Memo
-import com.sap.codelab.repository.Repository
+import com.sap.codelab.repository.IMemoRepository
 import com.sap.codelab.utils.coroutines.ScopeProvider
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 /**
  * ViewModel for the Home Activity.
  */
-internal class HomeViewModel : ViewModel() {
+@OptIn(ExperimentalCoroutinesApi::class)
+internal class HomeViewModel(
+    private val repository: IMemoRepository,
+    private val applicationScope: CoroutineScope = ScopeProvider.application
+) : ViewModel() {
 
-    private var isShowAll = false
-    private val _memos: MutableStateFlow<List<Memo>> = MutableStateFlow(listOf())
-    val memos: StateFlow<List<Memo>> = _memos
+    private val _showAll = MutableStateFlow(false)
+    val showAll: StateFlow<Boolean> = _showAll
+
+    val memos: StateFlow<List<Memo>> = _showAll
+        .flatMapLatest { showAll ->
+            if (showAll) repository.observeAll() else repository.observeOpen()
+        }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     /**
      * Loads all memos.
      */
     fun loadAllMemos() {
-        isShowAll = true
-        viewModelScope.launch(Dispatchers.Default) {
-            _memos.value = Repository.getAll()
-        }
+        _showAll.value = true
     }
 
     /**
      * Loads all open (not done) memos.
      */
     fun loadOpenMemos() {
-        isShowAll = false
-        viewModelScope.launch(Dispatchers.Default) {
-            _memos.value = Repository.getOpen()
-        }
-    }
-
-    fun refreshMemos() {
-        if (isShowAll) {
-            loadAllMemos()
-        } else {
-            loadOpenMemos()
-        }
+        _showAll.value = false
     }
 
     /**
@@ -54,10 +54,10 @@ internal class HomeViewModel : ViewModel() {
      * @param isChecked - whether the memo has been checked (marked as done).
      */
     fun updateMemo(memo: Memo, isChecked: Boolean) {
-        ScopeProvider.application.launch(Dispatchers.Default) {
+        applicationScope.launch(Dispatchers.Default) {
             // We'll only forward the update if the memo has been checked, since we don't offer to uncheck memos right now
             if (isChecked) {
-                Repository.saveMemo(memo.copy(isDone = true))
+                repository.updateMemo(memo.copy(isDone = true))
             }
         }
     }

@@ -4,7 +4,8 @@
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    tools:context="com.sap.codelab.view.create.CreateMemo">
+    android:fitsSystemWindows="true"
+    tools:context="com.sap.codelab.view.detail.MemoDetail">
 
     <com.google.android.material.appbar.AppBarLayout
         android:layout_width="match_parent"
@@ -20,5 +21,5 @@
 
     </com.google.android.material.appbar.AppBarLayout>
 
-    <include android:id="@+id/content_create_memo" layout="@layout/content_create_memo" />
+    <include android:id="@+id/content_memo_form" layout="@layout/content_memo_form" />
 </androidx.coordinatorlayout.widget.CoordinatorLayout>

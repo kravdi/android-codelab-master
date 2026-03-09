@@ -1,6 +1,9 @@
 package com.sap.codelab.view.home
 
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import androidx.appcompat.app.AppCompatActivity
 import androidx.recyclerview.widget.DividerItemDecoration
@@ -8,15 +11,18 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import android.view.Menu
 import android.view.MenuItem
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.lifecycle.ViewModelProvider
-import androidx.lifecycle.coroutineScope
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import com.sap.codelab.R
 import com.sap.codelab.databinding.ActivityHomeBinding
-import com.sap.codelab.model.Memo
-import com.sap.codelab.view.create.CreateMemo
+import com.sap.codelab.service.StartLocationTrackingUseCase
 import com.sap.codelab.view.detail.BUNDLE_MEMO_ID
-import com.sap.codelab.view.detail.ViewMemo
+import com.sap.codelab.view.detail.MemoDetail
 import kotlinx.coroutines.launch
+import org.koin.android.ext.android.inject
+import org.koin.androidx.viewmodel.ext.android.viewModel
 
 /**
  * The main activity of the app. Shows a list of recorded memos and lets the user add new memos.
@@ -24,13 +30,19 @@ import kotlinx.coroutines.launch
 internal class Home : AppCompatActivity() {
 
     private lateinit var binding: ActivityHomeBinding
-    private lateinit var model: HomeViewModel
-    private lateinit var menuItemShowAll: MenuItem
-    private lateinit var menuItemShowOpen: MenuItem
-    private val createMemoLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        if (result.resultCode == RESULT_OK) {
-            model.refreshMemos()
-        }
+    private val model: HomeViewModel by viewModel()
+    private val startLocationTracking: StartLocationTrackingUseCase by inject()
+
+    private val notificationPermissionLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) ensurePermissionsAndStart()
+    }
+
+    private val locationPermissionLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { results ->
+        if (results.any { it.value }) ensurePermissionsAndStart()
+    }
+
+    private val backgroundLocationLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) ensurePermissionsAndStart()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -38,36 +50,71 @@ internal class Home : AppCompatActivity() {
         binding = ActivityHomeBinding.inflate(layoutInflater)
         setContentView(binding.root)
         setSupportActionBar(binding.toolbar)
-        model = ViewModelProvider(this)[HomeViewModel::class.java]
 
         // Setup the adapter and the recycler view
-        setupRecyclerView(initializeAdapter())
+        val adapter = initializeAdapter()
+        setupRecyclerView(adapter)
+
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                model.memos.collect { memos ->
+                    adapter.submitList(memos)
+                }
+            }
+        }
+
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                model.showAll.collect {
+                    invalidateOptionsMenu()
+                }
+            }
+        }
 
         binding.fab.setOnClickListener {
             // Handles clicks on the FAB button > creates a new Memo
-            createMemoLauncher.launch(Intent(this@Home, CreateMemo::class.java))
+            startActivity(Intent(this@Home, MemoDetail::class.java))
         }
-        model.loadOpenMemos()
+
+        ensurePermissionsAndStart()
+    }
+
+    private fun hasPermission(permission: String): Boolean {
+        return ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED
+    }
+
+    private fun ensurePermissionsAndStart() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !hasPermission(Manifest.permission.POST_NOTIFICATIONS)) {
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            return
+        }
+
+        if (!startLocationTracking.hasLocationPermission(this)) {
+            locationPermissionLauncher.launch(
+                arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
+            )
+            return
+        }
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && !hasPermission(Manifest.permission.ACCESS_BACKGROUND_LOCATION)) {
+            backgroundLocationLauncher.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+            return
+        }
+
+        startLocationTracking(this)
     }
 
     /**
      * Initializes the adapter and sets the needed callbacks.
      */
-    private fun initializeAdapter() : MemoAdapter {
-        val adapter = MemoAdapter(mutableListOf(), { view ->
+    private fun initializeAdapter(): MemoAdapter {
+        return MemoAdapter({ memo ->
             // Implementation for when the user selects a row to show the detail view
-            showMemo((view.tag as Memo).id)
-        }, { checkbox, isChecked ->
+            showMemo(memo.id)
+        }, { memo, isChecked ->
             // Implementation for when the user marks a memo as completed
-            model.updateMemo(checkbox.tag as Memo, isChecked)
-            model.refreshMemos()
+            model.updateMemo(memo, isChecked)
         })
-        lifecycle.coroutineScope.launch {
-            model.memos.collect { memos ->
-                adapter.setItems(memos)
-            }
-        }
-        return adapter
     }
 
     /**
@@ -76,7 +123,7 @@ internal class Home : AppCompatActivity() {
      * @param memoId    - the id of the memo to be shown.
      */
     private fun showMemo(memoId: Long) {
-        val intent = Intent(this@Home, ViewMemo::class.java)
+        val intent = Intent(this@Home, MemoDetail::class.java)
         intent.putExtra(BUNDLE_MEMO_ID, memoId)
         startActivity(intent)
     }
@@ -94,9 +141,14 @@ internal class Home : AppCompatActivity() {
 
     override fun onCreateOptionsMenu(menu: Menu): Boolean {
         menuInflater.inflate(R.menu.menu_home, menu)
-        menuItemShowAll = menu.findItem(R.id.action_show_all)
-        menuItemShowOpen = menu.findItem(R.id.action_show_open)
         return true
+    }
+
+    override fun onPrepareOptionsMenu(menu: Menu): Boolean {
+        val showAll = model.showAll.value
+        menu.findItem(R.id.action_show_all)?.isVisible = !showAll
+        menu.findItem(R.id.action_show_open)?.isVisible = showAll
+        return super.onPrepareOptionsMenu(menu)
     }
 
     /**
@@ -106,19 +158,12 @@ internal class Home : AppCompatActivity() {
         return when (item.itemId) {
             R.id.action_show_all -> {
                 model.loadAllMemos()
-                //Switch available menu options
-                menuItemShowAll.isVisible = false
-                menuItemShowOpen.isVisible = true
                 true
             }
             R.id.action_show_open -> {
                 model.loadOpenMemos()
-                //Switch available menu options
-                menuItemShowOpen.isVisible = false
-                menuItemShowAll.isVisible = true
                 true
             }
-
             else -> super.onOptionsItemSelected(item)
         }
     }

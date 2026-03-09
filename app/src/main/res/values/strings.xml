@@ -3,9 +3,16 @@
     <string name="action_show_all">Show All</string>
     <string name="action_show_open">Show Open</string>
     <string name="memo_title">Title</string>
-    <string name="new_memo">New Memo</string>
     <string name="memo_text">Text</string>
     <string name="action_save">Save</string>
     <string name="memo_title_empty_error">Please provide a title for this memo</string>
     <string name="memo_text_empty_error">Please provide a memo description</string>
+    <string name="memo_location_empty_error">Please select a location on the map</string>
+    <string name="select_location">Select Location</string>
+    <string name="location_label">Location</string>
+    <string name="notification_channel_name">Memo Proximity Alerts</string>
+    <string name="notification_channel_description">Notifications when you are near a memo location</string>
+    <string name="location_tracking_title">Location Tracking</string>
+    <string name="location_tracking_text">Monitoring your location for nearby memos</string>
+    <string name="my_location">My location</string>
 </resources>
