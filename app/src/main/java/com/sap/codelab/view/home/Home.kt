@@ -15,11 +15,14 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import com.google.android.material.snackbar.Snackbar
 import com.sap.codelab.R
 import com.sap.codelab.databinding.ActivityHomeBinding
 import com.sap.codelab.service.StartLocationTrackingUseCase
 import com.sap.codelab.view.detail.BUNDLE_MEMO_ID
 import com.sap.codelab.view.detail.MemoDetail
+import com.sap.codelab.voice.VoiceCommand
+import com.sap.codelab.voice.SpeechInputProvider
 import kotlinx.coroutines.launch
 import org.koin.android.ext.android.inject
 import org.koin.androidx.viewmodel.ext.android.viewModel
@@ -32,6 +35,7 @@ internal class Home : AppCompatActivity() {
     private lateinit var binding: ActivityHomeBinding
     private val model: HomeViewModel by viewModel()
     private val startLocationTracking: StartLocationTrackingUseCase by inject()
+    private val speechInputProvider: SpeechInputProvider by inject()
 
     private val notificationPermissionLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) ensurePermissionsAndStart()
@@ -43,6 +47,10 @@ internal class Home : AppCompatActivity() {
 
     private val backgroundLocationLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) ensurePermissionsAndStart()
+    }
+
+    private val audioPermissionLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) startVoiceRecognition()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -156,6 +164,10 @@ internal class Home : AppCompatActivity() {
      */
     override fun onOptionsItemSelected(item: MenuItem): Boolean {
         return when (item.itemId) {
+            R.id.action_voice -> {
+                startVoiceRecognition()
+                true
+            }
             R.id.action_show_all -> {
                 model.loadAllMemos()
                 true
@@ -166,5 +178,60 @@ internal class Home : AppCompatActivity() {
             }
             else -> super.onOptionsItemSelected(item)
         }
+    }
+
+    private var listeningSnackbar: Snackbar? = null
+
+    private fun startVoiceRecognition() {
+        if (!hasPermission(Manifest.permission.RECORD_AUDIO)) {
+            audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+            return
+        }
+        if (!speechInputProvider.isAvailable()) {
+            showSnackbar(getString(R.string.voice_not_available))
+            return
+        }
+        speechInputProvider.startListening(
+            onListening = {
+                listeningSnackbar = Snackbar.make(binding.root, R.string.voice_listening, Snackbar.LENGTH_INDEFINITE)
+                listeningSnackbar?.show()
+            },
+            onResult = ::handleVoiceCommand,
+            onError = {
+                updateListeningSnackbar(getString(R.string.voice_no_speech))
+            }
+        )
+    }
+
+    private fun handleVoiceCommand(command: VoiceCommand) {
+        if (command is VoiceCommand.Unknown) {
+            updateListeningSnackbar(getString(R.string.voice_not_recognized, command.rawText))
+            return
+        }
+        dismissListeningSnackbar()
+        when (command) {
+            is VoiceCommand.CreateMemo -> startActivity(Intent(this, MemoDetail::class.java))
+            is VoiceCommand.ShowAll -> model.loadAllMemos()
+            is VoiceCommand.ShowOpen -> model.loadOpenMemos()
+            else -> Unit
+        }
+    }
+
+    private fun dismissListeningSnackbar() {
+        listeningSnackbar?.dismiss()
+        listeningSnackbar = null
+    }
+
+    private fun updateListeningSnackbar(message: String) {
+        listeningSnackbar?.let {
+            it.setText(message)
+            it.duration = Snackbar.LENGTH_SHORT
+            it.show()
+        } ?: showSnackbar(message)
+        listeningSnackbar = null
+    }
+
+    private fun showSnackbar(message: String) {
+        Snackbar.make(binding.root, message, Snackbar.LENGTH_SHORT).show()
     }
 }

@@ -15,4 +15,9 @@
     <string name="location_tracking_title">Location Tracking</string>
     <string name="location_tracking_text">Monitoring your location for nearby memos</string>
     <string name="my_location">My location</string>
+    <string name="voice_prompt">Say a command…</string>
+    <string name="voice_listening">Listening… Speak now</string>
+    <string name="voice_no_speech">No speech detected. Please try again</string>
+    <string name="voice_not_recognized">Voice command not recognized: \"%1$s\"</string>
+    <string name="voice_not_available">Voice recognition is not available on this device</string>
 </resources>

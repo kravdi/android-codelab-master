@@ -13,6 +13,9 @@ import com.sap.codelab.view.detail.MemoDetailViewModel
 import com.sap.codelab.view.home.HomeViewModel
 import com.sap.codelab.view.map.MapProvider
 import com.sap.codelab.view.map.OsmMapProvider
+import com.sap.codelab.voice.DefaultVoiceCommandParser
+import com.sap.codelab.voice.SpeechInputProvider
+import com.sap.codelab.voice.SystemSpeechInputProvider
 import org.koin.android.ext.koin.androidContext
 import org.koin.core.module.dsl.viewModel
 import org.koin.dsl.module
@@ -32,6 +35,7 @@ internal val appModule = module {
         scoped<MapProvider> { OsmMapProvider() }
     }
     single<LocationProvider> { AndroidLocationProvider(androidContext()) }
+    single<SpeechInputProvider> { SystemSpeechInputProvider(androidContext(), DefaultVoiceCommandParser()) }
     factory { StartLocationTrackingUseCase() }
 
     viewModel { HomeViewModel(get()) }
